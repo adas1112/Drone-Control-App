@@ -1,4 +1,5 @@
 import { ThemeToggle } from "@/components/ThemeToggle";
+import * as DeviceBattery from "expo-battery";
 import { CameraType, CameraView, useCameraPermissions } from "expo-camera";
 import { LinearGradient } from "expo-linear-gradient";
 import * as MediaLibrary from "expo-media-library";
@@ -77,7 +78,7 @@ export default function DroneControlScreen() {
     (typeof AVAILABLE_DRONES)[0] | null
   >(null);
   const [signalStrength, setSignalStrength] = useState(98);
-  const [batteryLevel, setBatteryLevel] = useState(87);
+  const [batteryLevel, setBatteryLevel] = useState(100);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [zoom, setZoom] = useState(1);
 
@@ -87,6 +88,20 @@ export default function DroneControlScreen() {
   const [altitude, setAltitude] = useState(0);
   const [heading, setHeading] = useState(0);
   const [distance, setDistance] = useState(0);
+
+  // Soil mapping states
+  const [missionMode, setMissionMode] = useState<"manual" | "soil_mapping">("manual");
+  const [soilMoisture, setSoilMoisture] = useState(45);
+  const [soilPH, setSoilPH] = useState(6.5);
+  const [soilNitrogen, setSoilNitrogen] = useState(50);
+  const [soilPhosphorus, setSoilPhosphorus] = useState(40);
+  const [soilPotassium, setSoilPotassium] = useState(120);
+  const [missionActive, setMissionActive] = useState(false);
+  const [coverageArea, setCoverageArea] = useState(0);
+  const [coveragePercentage, setCoveragePercentage] = useState(0);
+  const [waypointsCompleted, setWaypointsCompleted] = useState(0);
+  const [totalWaypoints, setTotalWaypoints] = useState(45);
+  const [gridSpacing, setGridSpacing] = useState(20); // meters
 
   // Joystick states
   const [leftJoystick, setLeftJoystick] = useState({ x: 0, y: 0 });
@@ -274,70 +289,187 @@ export default function DroneControlScreen() {
     };
   }, [isRecording]);
 
-  // Simulate real-time telemetry updates when connected
+  // Get device battery level
   useEffect(() => {
-    let telemetryInterval: ReturnType<typeof setInterval> | null = null;
+    const getBatteryLevel = async () => {
+      const level = await DeviceBattery.getBatteryLevelAsync();
+      setBatteryLevel(Math.round(level * 100));
+    };
 
-    if (connectionStatus === "connected") {
-      telemetryInterval = setInterval(() => {
-        // Update speed with smooth variations (0-25 m/s)
-        setSpeed((prev) => {
-          const change = (Math.random() - 0.5) * 2;
-          const newSpeed = Math.max(0, Math.min(25, prev + change));
-          return Math.round(newSpeed * 10) / 10;
+    // Get initial battery level
+    getBatteryLevel();
+
+    // Subscribe to battery level changes
+    const subscription = DeviceBattery.addBatteryLevelListener(({ batteryLevel }) => {
+      setBatteryLevel(Math.round(batteryLevel * 100));
+    });
+
+    return () => {
+      subscription.remove();
+    };
+  }, []);
+
+  // Simulate real-time telemetry updates continuously
+  useEffect(() => {
+    const telemetryInterval = setInterval(() => {
+      // Update speed with smooth variations (0-25 m/s)
+      setSpeed((prev) => {
+        const change = (Math.random() - 0.5) * 2;
+        const newSpeed = Math.max(0, Math.min(25, prev + change));
+        return Math.round(newSpeed * 10) / 10;
+      });
+
+      // Update temperature with gradual changes (20-45°C)
+      setTemperature((prev) => {
+        const change = (Math.random() - 0.5) * 0.5;
+        const newTemp = Math.max(20, Math.min(45, prev + change));
+        return Math.round(newTemp * 10) / 10;
+      });
+
+      // Update altitude with variations (0-200m)
+      setAltitude((prev) => {
+        const change = (Math.random() - 0.5) * 3;
+        const newAltitude = Math.max(0, Math.min(200, prev + change));
+        return Math.round(newAltitude * 10) / 10;
+      });
+
+      // Update heading with smooth rotation (0-359°)
+      setHeading((prev) => {
+        const change = Math.floor((Math.random() - 0.5) * 10);
+        let newHeading = prev + change;
+        if (newHeading < 0) newHeading += 360;
+        if (newHeading >= 360) newHeading -= 360;
+        return newHeading;
+      });
+
+      // Update distance from home (0-500m)
+      setDistance((prev) => {
+        const change = Math.floor((Math.random() - 0.5) * 10);
+        const newDistance = Math.max(0, Math.min(500, prev + change));
+        return newDistance;
+      });
+    }, 1500); // Update every 1.5 seconds
+
+    return () => {
+      clearInterval(telemetryInterval);
+    };
+  }, [connectionStatus]);
+
+  // Simulate soil data updates during active missions
+  useEffect(() => {
+    let soilDataInterval: ReturnType<typeof setInterval> | null = null;
+
+    if (missionActive && missionMode === "soil_mapping") {
+      soilDataInterval = setInterval(() => {
+        // Update soil moisture (0-100%)
+        // Realistic range: 0-30% dry, 30-60% optimal, 60-100% wet
+        setSoilMoisture((prev) => {
+          const change = (Math.random() - 0.5) * 5;
+          const newMoisture = Math.max(0, Math.min(100, prev + change));
+          return Math.round(newMoisture * 10) / 10;
         });
 
-        // Update temperature with gradual changes (20-45°C)
-        setTemperature((prev) => {
-          const change = (Math.random() - 0.5) * 0.5;
-          const newTemp = Math.max(20, Math.min(45, prev + change));
-          return Math.round(newTemp * 10) / 10;
+        // Update soil pH (4.0-9.0)
+        // Realistic range: 4-6 acidic, 6-7.5 neutral/optimal, 7.5-9 alkaline
+        setSoilPH((prev) => {
+          const change = (Math.random() - 0.5) * 0.2;
+          const newPH = Math.max(4, Math.min(9, prev + change));
+          return Math.round(newPH * 10) / 10;
         });
 
-        // Update altitude with variations (0-200m)
-        setAltitude((prev) => {
-          const change = (Math.random() - 0.5) * 3;
-          const newAltitude = Math.max(0, Math.min(200, prev + change));
-          return Math.round(newAltitude * 10) / 10;
+        // Update Nitrogen (0-100 ppm)
+        setSoilNitrogen((prev) => {
+          const change = (Math.random() - 0.5) * 5;
+          const newN = Math.max(0, Math.min(100, prev + change));
+          return Math.round(newN);
         });
 
-        // Update heading with smooth rotation (0-359°)
-        setHeading((prev) => {
-          const change = Math.floor((Math.random() - 0.5) * 10);
-          let newHeading = prev + change;
-          if (newHeading < 0) newHeading += 360;
-          if (newHeading >= 360) newHeading -= 360;
-          return newHeading;
+        // Update Phosphorus (0-80 ppm)
+        setSoilPhosphorus((prev) => {
+          const change = (Math.random() - 0.5) * 4;
+          const newP = Math.max(0, Math.min(80, prev + change));
+          return Math.round(newP);
         });
 
-        // Update distance from home (0-500m)
-        setDistance((prev) => {
-          const change = Math.floor((Math.random() - 0.5) * 10);
-          const newDistance = Math.max(0, Math.min(500, prev + change));
-          return newDistance;
+        // Update Potassium (0-200 ppm)
+        setSoilPotassium((prev) => {
+          const change = (Math.random() - 0.5) * 8;
+          const newK = Math.max(0, Math.min(200, prev + change));
+          return Math.round(newK);
         });
 
-        // Slowly decrease battery level
-        setBatteryLevel((prev) => {
-          const newBattery = Math.max(0, prev - 0.05);
-          return Math.round(newBattery * 10) / 10;
+        // Update mission progress
+        setWaypointsCompleted((prev) => {
+          if (prev < totalWaypoints) {
+            return prev + 1;
+          }
+          return prev;
         });
-      }, 1500); // Update every 1.5 seconds
-    } else {
-      // Reset telemetry when disconnected
-      setSpeed(0);
-      setTemperature(25);
-      setAltitude(0);
-      setHeading(0);
-      setDistance(0);
+
+        setCoveragePercentage((prev) => {
+          const newPercentage = (waypointsCompleted / totalWaypoints) * 100;
+          return Math.min(100, Math.round(newPercentage));
+        });
+
+        // Update coverage area (hectares)
+        // Assuming each waypoint covers gridSpacing x gridSpacing area
+        setCoverageArea((prev) => {
+          const areaPerWaypoint = (gridSpacing * gridSpacing) / 10000; // Convert m² to hectares
+          return Math.round((waypointsCompleted * areaPerWaypoint) * 100) / 100;
+        });
+      }, 2000); // Update every 2 seconds
     }
 
     return () => {
-      if (telemetryInterval) {
-        clearInterval(telemetryInterval);
+      if (soilDataInterval) {
+        clearInterval(soilDataInterval);
       }
     };
-  }, [connectionStatus]);
+  }, [missionActive, missionMode, waypointsCompleted, totalWaypoints, gridSpacing]);
+
+  // Mission control functions
+  const startMission = () => {
+    if (!isConnected) {
+      Alert.alert("Not Connected", "Please connect to a drone before starting a mission.");
+      return;
+    }
+    setMissionActive(true);
+    setWaypointsCompleted(0);
+    setCoveragePercentage(0);
+    setCoverageArea(0);
+    Alert.alert("Mission Started", `Starting soil mapping survey with ${gridSpacing}m grid spacing.`);
+  };
+
+  const stopMission = () => {
+    setMissionActive(false);
+    Alert.alert(
+      "Mission Stopped",
+      `Mission paused at ${coveragePercentage}% completion.\n` +
+      `Waypoints: ${waypointsCompleted}/${totalWaypoints}\n` +
+      `Area covered: ${coverageArea} hectares`
+    );
+  };
+
+  const resetMission = () => {
+    setMissionActive(false);
+    setWaypointsCompleted(0);
+    setCoveragePercentage(0);
+    setCoverageArea(0);
+  };
+
+  // Get color for soil moisture
+  const getMoistureColor = (moisture: number) => {
+    if (moisture < 30) return "#EF4444"; // Red - Dry
+    if (moisture < 60) return "#10B981"; // Green - Optimal
+    return "#3B82F6"; // Blue - Wet
+  };
+
+  // Get color for soil pH
+  const getPHColor = (ph: number) => {
+    if (ph < 6) return "#F97316"; // Orange - Acidic
+    if (ph < 7.5) return "#10B981"; // Green - Neutral/Optimal
+    return "#3B82F6"; // Blue - Alkaline
+  };
 
   // Handle photo capture
   const handleTakePhoto = async () => {
@@ -1020,6 +1152,309 @@ export default function DroneControlScreen() {
             </View>
           </View>
         </View>
+
+        {/* Mission Mode Selector */}
+        <View className="px-6 mb-6">
+          <Text className="text-lg font-bold text-foreground mb-3">
+            Mission Mode
+          </Text>
+          <View className="flex-row gap-3">
+            <TouchableOpacity
+              onPress={() => {
+                setMissionMode("manual");
+                if (missionActive) {
+                  stopMission();
+                }
+              }}
+              className={`flex-1 rounded-xl p-4 border-2 ${missionMode === "manual"
+                ? "bg-primary/10 border-primary"
+                : "bg-card border-border"
+                }`}
+            >
+              <Navigation
+                className={missionMode === "manual" ? "text-primary" : "text-muted-foreground"}
+                size={24}
+              />
+              <Text
+                className={`font-semibold mt-2 ${missionMode === "manual" ? "text-primary" : "text-foreground"
+                  }`}
+              >
+                Manual Control
+              </Text>
+              <Text className="text-muted-foreground text-xs mt-1">
+                Direct flight control
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => setMissionMode("soil_mapping")}
+              className={`flex-1 rounded-xl p-4 border-2 ${missionMode === "soil_mapping"
+                ? "bg-chart-2/10 border-chart-2"
+                : "bg-card border-border"
+                }`}
+            >
+              <Compass
+                className={missionMode === "soil_mapping" ? "text-chart-2" : "text-muted-foreground"}
+                size={24}
+              />
+              <Text
+                className={`font-semibold mt-2 ${missionMode === "soil_mapping" ? "text-chart-2" : "text-foreground"
+                  }`}
+              >
+                Soil Mapping
+              </Text>
+              <Text className="text-muted-foreground text-xs mt-1">
+                Agricultural survey
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Soil Mapping Dashboard - Only visible when soil_mapping mode is selected */}
+        {missionMode === "soil_mapping" && (
+          <>
+            {/* Soil Data Metrics */}
+            <View className="px-6 mb-6">
+              <Text className="text-lg font-bold text-foreground mb-3">
+                Soil Analysis Data
+              </Text>
+              <View className="flex-row flex-wrap gap-3">
+                {/* Soil Moisture */}
+                <View className="bg-card border border-border rounded-xl p-4 basis-[48%]">
+                  <View className="flex-row items-center justify-between mb-2">
+                    <Text className="text-muted-foreground text-sm">Moisture</Text>
+                    <View
+                      style={{
+                        backgroundColor: getMoistureColor(soilMoisture),
+                        paddingHorizontal: 8,
+                        paddingVertical: 2,
+                        borderRadius: 4
+                      }}
+                    >
+                      <Text className="text-white text-xs font-semibold">
+                        {soilMoisture < 30 ? "DRY" : soilMoisture < 60 ? "OPTIMAL" : "WET"}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text className="text-foreground text-2xl font-bold">{soilMoisture.toFixed(1)}%</Text>
+                </View>
+
+                {/* Soil pH */}
+                <View className="bg-card border border-border rounded-xl p-4 basis-[48%]">
+                  <View className="flex-row items-center justify-between mb-2">
+                    <Text className="text-muted-foreground text-sm">pH Level</Text>
+                    <View
+                      style={{
+                        backgroundColor: getPHColor(soilPH),
+                        paddingHorizontal: 8,
+                        paddingVertical: 2,
+                        borderRadius: 4
+                      }}
+                    >
+                      <Text className="text-white text-xs font-semibold">
+                        {soilPH < 6 ? "ACIDIC" : soilPH < 7.5 ? "NEUTRAL" : "ALKALINE"}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text className="text-foreground text-2xl font-bold">{soilPH.toFixed(1)}</Text>
+                </View>
+
+                {/* Nitrogen (N) */}
+                <View className="bg-card border border-border rounded-xl p-4 basis-[48%]">
+                  <View className="flex-row items-center gap-2 mb-2">
+                    <Text className="text-muted-foreground text-sm">Nitrogen (N)</Text>
+                  </View>
+                  <Text className="text-foreground text-2xl font-bold">{soilNitrogen} ppm</Text>
+                  <View className="mt-2 bg-muted rounded-full h-2">
+                    <View
+                      className="bg-chart-2 rounded-full h-2"
+                      style={{ width: `${soilNitrogen}%` }}
+                    />
+                  </View>
+                </View>
+
+                {/* Phosphorus (P) */}
+                <View className="bg-card border border-border rounded-xl p-4 basis-[48%]">
+                  <View className="flex-row items-center gap-2 mb-2">
+                    <Text className="text-muted-foreground text-sm">Phosphorus (P)</Text>
+                  </View>
+                  <Text className="text-foreground text-2xl font-bold">{soilPhosphorus} ppm</Text>
+                  <View className="mt-2 bg-muted rounded-full h-2">
+                    <View
+                      className="bg-chart-3 rounded-full h-2"
+                      style={{ width: `${(soilPhosphorus / 80) * 100}%` }}
+                    />
+                  </View>
+                </View>
+
+                {/* Potassium (K) */}
+                <View className="bg-card border border-border rounded-xl p-4 flex-1">
+                  <View className="flex-row items-center gap-2 mb-2">
+                    <Text className="text-muted-foreground text-sm">Potassium (K)</Text>
+                  </View>
+                  <Text className="text-foreground text-2xl font-bold">{soilPotassium} ppm</Text>
+                  <View className="mt-2 bg-muted rounded-full h-2">
+                    <View
+                      className="bg-chart-4 rounded-full h-2"
+                      style={{ width: `${(soilPotassium / 200) * 100}%` }}
+                    />
+                  </View>
+                </View>
+              </View>
+            </View>
+
+            {/* Mission Progress */}
+            <View className="px-6 mb-6">
+              <Text className="text-lg font-bold text-foreground mb-3">
+                Mission Progress
+              </Text>
+              <View className="bg-card border border-border rounded-xl p-4">
+                {/* Progress Bar */}
+                <View className="mb-4">
+                  <View className="flex-row items-center justify-between mb-2">
+                    <Text className="text-muted-foreground text-sm">Survey Progress</Text>
+                    <Text className="text-foreground font-bold">{coveragePercentage}%</Text>
+                  </View>
+                  <View className="bg-muted rounded-full h-3">
+                    <LinearGradient
+                      colors={["#10B981", "#059669"]}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 0 }}
+                      style={{
+                        width: `${coveragePercentage}%`,
+                        height: 12,
+                        borderRadius: 9999
+                      }}
+                    />
+                  </View>
+                </View>
+
+                {/* Mission Stats */}
+                <View className="flex-row flex-wrap gap-3">
+                  <View className="flex-1 bg-muted rounded-lg p-3">
+                    <Text className="text-muted-foreground text-xs mb-1">Waypoints</Text>
+                    <Text className="text-foreground font-bold text-lg">
+                      {waypointsCompleted}/{totalWaypoints}
+                    </Text>
+                  </View>
+                  <View className="flex-1 bg-muted rounded-lg p-3">
+                    <Text className="text-muted-foreground text-xs mb-1">Coverage</Text>
+                    <Text className="text-foreground font-bold text-lg">
+                      {coverageArea} ha
+                    </Text>
+                  </View>
+                  <View className="flex-1 bg-muted rounded-lg p-3">
+                    <Text className="text-muted-foreground text-xs mb-1">Grid Size</Text>
+                    <Text className="text-foreground font-bold text-lg">
+                      {gridSpacing}m
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Mission Status */}
+                <View className="mt-4 flex-row items-center gap-2">
+                  <View
+                    className={`w-2 h-2 rounded-full ${missionActive ? "bg-chart-2" : "bg-muted-foreground"}`}
+                  />
+                  <Text className="text-muted-foreground text-sm">
+                    {missionActive ? "Mission Active" : "Mission Paused"}
+                  </Text>
+                </View>
+              </View>
+            </View>
+
+            {/* Mission Controls */}
+            <View className="px-6 mb-6">
+              <Text className="text-lg font-bold text-foreground mb-3">
+                Mission Controls
+              </Text>
+              <View className="flex-row gap-3">
+                {!missionActive ? (
+                  <TouchableOpacity
+                    onPress={startMission}
+                    className="flex-1 bg-chart-2 rounded-xl p-4 items-center"
+                    disabled={!isConnected}
+                  >
+                    <Play color="#fff" size={24} />
+                    <Text className="text-white font-semibold mt-2">
+                      Start Survey
+                    </Text>
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity
+                    onPress={stopMission}
+                    className="flex-1 bg-destructive rounded-xl p-4 items-center"
+                  >
+                    <Square color="#fff" size={24} fill="#fff" />
+                    <Text className="text-white font-semibold mt-2">
+                      Stop Survey
+                    </Text>
+                  </TouchableOpacity>
+                )}
+
+                <TouchableOpacity
+                  onPress={resetMission}
+                  className="flex-1 bg-muted rounded-xl p-4 items-center"
+                  disabled={missionActive}
+                >
+                  <RefreshCw
+                    className={missionActive ? "text-muted-foreground" : "text-foreground"}
+                    size={24}
+                  />
+                  <Text
+                    className={`font-semibold mt-2 ${missionActive ? "text-muted-foreground" : "text-foreground"}`}
+                  >
+                    Reset
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {/* Grid Configuration */}
+            <View className="px-6 mb-6">
+              <Text className="text-lg font-bold text-foreground mb-3">
+                Survey Configuration
+              </Text>
+              <View className="bg-card border border-border rounded-xl p-4">
+                <Text className="text-muted-foreground text-sm mb-3">
+                  Grid Spacing: {gridSpacing}m
+                </Text>
+                <View className="flex-row gap-2">
+                  <TouchableOpacity
+                    onPress={() => setGridSpacing(Math.max(10, gridSpacing - 5))}
+                    className="bg-muted px-4 py-2 rounded-lg"
+                    disabled={missionActive}
+                  >
+                    <Text className={`font-semibold ${missionActive ? "text-muted-foreground" : "text-foreground"}`}>
+                      - 5m
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => setGridSpacing(gridSpacing + 5)}
+                    className="bg-muted px-4 py-2 rounded-lg"
+                    disabled={missionActive}
+                  >
+                    <Text className={`font-semibold ${missionActive ? "text-muted-foreground" : "text-foreground"}`}>
+                      + 5m
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => setGridSpacing(20)}
+                    className="flex-1 bg-primary px-4 py-2 rounded-lg"
+                    disabled={missionActive}
+                  >
+                    <Text className="text-primary-foreground font-semibold text-center">
+                      Reset to 20m
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+                <Text className="text-muted-foreground text-xs mt-2">
+                  Smaller spacing = Higher resolution, more waypoints
+                </Text>
+              </View>
+            </View>
+          </>
+        )}
 
         {/* Quick Navigation Section */}
         <View className="px-6 mb-6">
