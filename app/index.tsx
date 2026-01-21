@@ -427,17 +427,36 @@ export default function DroneControlScreen() {
     };
   }, [missionActive, missionMode, waypointsCompleted, totalWaypoints, gridSpacing]);
 
+  // Auto-stop survey when it reaches 100% completion
+  useEffect(() => {
+    if (missionActive && coveragePercentage >= 100) {
+      setMissionActive(false);
+      Alert.alert(
+        "Survey Completed! 🎉",
+        `Soil mapping survey completed successfully!\n\n` +
+        `Waypoints: ${waypointsCompleted}/${totalWaypoints}\n` +
+        `Area covered: ${coverageArea} hectares\n\n` +
+        `All soil data has been collected.`
+      );
+    }
+  }, [missionActive, coveragePercentage, waypointsCompleted, totalWaypoints, coverageArea]);
+
   // Mission control functions
   const startMission = () => {
+    // Show informational message if disconnected, but allow survey to proceed
     if (!isConnected) {
-      Alert.alert("Not Connected", "Please connect to a drone before starting a mission.");
-      return;
+      Alert.alert(
+        "Simulation Mode",
+        `Starting soil mapping survey in simulation mode with ${gridSpacing}m grid spacing.\n\nConnect a drone for live data collection.`
+      );
+    } else {
+      Alert.alert("Mission Started", `Starting soil mapping survey with ${gridSpacing}m grid spacing.`);
     }
+
     setMissionActive(true);
     setWaypointsCompleted(0);
     setCoveragePercentage(0);
     setCoverageArea(0);
-    Alert.alert("Mission Started", `Starting soil mapping survey with ${gridSpacing}m grid spacing.`);
   };
 
   const stopMission = () => {
@@ -1373,7 +1392,6 @@ export default function DroneControlScreen() {
                   <TouchableOpacity
                     onPress={startMission}
                     className="flex-1 bg-chart-2 rounded-xl p-4 items-center"
-                    disabled={!isConnected}
                   >
                     <Play color="#fff" size={24} />
                     <Text className="text-white font-semibold mt-2">
