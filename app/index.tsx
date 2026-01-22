@@ -1,4 +1,5 @@
 import { ThemeToggle } from "@/components/ThemeToggle";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as DeviceBattery from "expo-battery";
 import { CameraType, CameraView, useCameraPermissions } from "expo-camera";
 import { LinearGradient } from "expo-linear-gradient";
@@ -14,6 +15,7 @@ import {
   Camera as CameraIcon,
   Check,
   Compass,
+  Database,
   Home,
   MapPin,
   Navigation,
@@ -102,6 +104,7 @@ export default function DroneControlScreen() {
   const [waypointsCompleted, setWaypointsCompleted] = useState(0);
   const [totalWaypoints, setTotalWaypoints] = useState(45);
   const [gridSpacing, setGridSpacing] = useState(20); // meters
+  const [storedSurveysCount, setStoredSurveysCount] = useState(0);
 
   // Joystick states
   const [leftJoystick, setLeftJoystick] = useState({ x: 0, y: 0 });
@@ -427,16 +430,57 @@ export default function DroneControlScreen() {
     };
   }, [missionActive, missionMode, waypointsCompleted, totalWaypoints, gridSpacing]);
 
+  // Storage key for survey data
+  const STORAGE_KEY = '@survey_data';
+
+  // Function to save survey data
+  const saveSurveyData = async () => {
+    try {
+      const surveyRecord = {
+        id: Date.now().toString(),
+        timestamp: Date.now(),
+        soilMoisture,
+        soilPH,
+        soilNitrogen,
+        soilPhosphorus,
+        soilPotassium,
+        waypointsCompleted,
+        totalWaypoints,
+        coverageArea,
+        gridSpacing,
+      };
+
+      // Get existing surveys
+      const existingData = await AsyncStorage.getItem(STORAGE_KEY);
+      const surveys = existingData ? JSON.parse(existingData) : [];
+
+      // Add new survey
+      surveys.push(surveyRecord);
+
+      // Save back to storage
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(surveys));
+
+      console.log('Survey data saved successfully:', surveyRecord);
+    } catch (error) {
+      console.error('Error saving survey data:', error);
+      Alert.alert('Storage Error', 'Failed to save survey data');
+    }
+  };
+
   // Auto-stop survey when it reaches 100% completion
   useEffect(() => {
     if (missionActive && coveragePercentage >= 100) {
       setMissionActive(false);
+
+      // Save survey data
+      saveSurveyData();
+
       Alert.alert(
         "Survey Completed! 🎉",
         `Soil mapping survey completed successfully!\n\n` +
         `Waypoints: ${waypointsCompleted}/${totalWaypoints}\n` +
         `Area covered: ${coverageArea} hectares\n\n` +
-        `All soil data has been collected.`
+        `All soil data has been saved.`
       );
     }
   }, [missionActive, coveragePercentage, waypointsCompleted, totalWaypoints, coverageArea]);
@@ -1480,6 +1524,29 @@ export default function DroneControlScreen() {
             Quick Access
           </Text>
           <View className="gap-3">
+            <TouchableOpacity
+              onPress={() => router.push("/survey-data")}
+              className="bg-card border border-border rounded-xl p-4 flex-row items-center justify-between"
+            >
+              <View className="flex-row items-center gap-3">
+                <View className="bg-primary/20 p-3 rounded-lg">
+                  <Database className="text-primary" size={24} />
+                </View>
+                <View>
+                  <Text className="text-foreground font-semibold">
+                    Survey Data
+                  </Text>
+                  <Text className="text-muted-foreground text-sm">
+                    View stored soil surveys
+                  </Text>
+                </View>
+              </View>
+              <ArrowRight
+                className="text-muted-foreground"
+                size={20}
+              />
+            </TouchableOpacity>
+
             <TouchableOpacity
               onPress={() => router.push("/preflight")}
               className="bg-card border border-border rounded-xl p-4 flex-row items-center justify-between"
